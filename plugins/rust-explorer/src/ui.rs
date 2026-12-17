@@ -1304,6 +1304,19 @@ pub fn save_pin_place(path: &Path, to: usize) -> std::io::Result<()> {
     KNOWN_FOLDERS.with(|cell| pins::move_to(path, to, cell.get_or_init(pins::known_folders)))
 }
 
+/// Where a pinned path sits in the Quick access order (None = not pinned), and how many pins there are.
+pub fn pin_place(path: &Path) -> Option<(usize, usize)> {
+    KNOWN_FOLDERS.with(|cell| {
+        let pins = pins::load(cell.get_or_init(pins::known_folders));
+        let i = pins.iter().position(|p| pins::same_path(p, path))?;
+        Some((i, pins.len()))
+    })
+}
+
+pub fn move_pin(path: &Path, up: bool) -> std::io::Result<()> {
+    KNOWN_FOLDERS.with(|cell| pins::move_item(path, up, cell.get_or_init(pins::known_folders)))
+}
+
 /// Update pins without rescanning the drives and portable devices.
 pub fn nav_refresh_pins() {
     if NAVWND.get() == 0 { return; }

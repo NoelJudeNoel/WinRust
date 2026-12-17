@@ -267,6 +267,19 @@ fn pins_saved(h: HWND, saved: std::io::Result<()>) {
         warn(h, &tf!("Не удалось сохранить быстрый доступ: {}", "Couldn't save Quick access: {}", ja: "クイック アクセスを保存できませんでした: {}", pt: "Não foi possível salvar o Acesso rápido: {}", zh: "无法保存快速访问：{}", e));
         return;
     }
+    pin_changed(h);
+}
+
+fn edit_move_pin(h: HWND, path: &Path, up: bool) {
+    if let Err(e) = ui::move_pin(path, up) {
+        warn(h, &tf!("Не удалось сохранить быстрый доступ: {}", "Couldn't save Quick access: {}", ja: "クイック アクセスを保存できませんでした: {}", pt: "Não foi possível salvar o Acesso rápido: {}", zh: "无法保存快速访问：{}", e));
+        return;
+    }
+    pin_changed(h);
+}
+
+/// The pinned list changed here: the pane and every other window's pane read it again.
+fn pin_changed(h: HWND) {
     ui::nav_refresh_pins();
     let message = pins::changed_msg();
     if message != 0 { unsafe { PostMessageW(HWND_BROADCAST, message, h as usize, 0); } }
@@ -274,17 +287,37 @@ fn pins_saved(h: HWND, saved: std::io::Result<()>) {
 
 pub(super) fn nav_menu(h: HWND, path: PathBuf, pinned_row: bool, at: POINT) {
     if sh::is_portable(&path) { return; }
-    let extra = [(MENU_PIN, pins::Action::Unpin.label())];
-    match sh::show(h, std::slice::from_ref(&path), if pinned_row { &extra } else { &[] }, pinned_row.then_some(at), false) {
+    let mut extra: Vec<(u32, &str)> = Vec::new();
+    if pinned_row {
+        if let Some((i, n)) = ui::pin_place(&path) {
+            if i > 0 {
+                extra.push((MENU_PIN_UP, t!("Выше", "Move up", ja: "上へ移動", pt: "Mover para cima", zh: "上移", es: "Mover arriba", de: "Nach oben", fr: "Déplacer vers le haut", tr: "Yukarı taşı", tw: "上移", ko: "위로 이동")));
+            }
+            if i + 1 < n {
+                extra.push((MENU_PIN_DOWN, t!("Ниже", "Move down", ja: "下へ移動", pt: "Mover para baixo", zh: "下移", es: "Mover abajo", de: "Nach unten", fr: "Déplacer vers le bas", tr: "Aşağı taşı", tw: "下移", ko: "아래로 이동")));
+            }
+        }
+        extra.push((MENU_PIN, pins::Action::Unpin.label()));
+    }
+    match sh::show(h, std::slice::from_ref(&path), &extra, pinned_row.then_some(at), false) {
+        Ok(sh::MenuChoice::Custom(MENU_PIN_UP)) => edit_move_pin(h, &path, true),
+        Ok(sh::MenuChoice::Custom(MENU_PIN_DOWN)) => edit_move_pin(h, &path, false),
         Ok(sh::MenuChoice::Custom(MENU_PIN)) => edit_pin(h, &path, pins::Action::Unpin),
         Ok(_) => ui::nav_refresh(), // e.g. a drive was ejected
         Err(_) if pinned_row => unsafe {
-            // The Shell may not have a menu for a disconnected folder. Its shortcut can still be removed.
+            // The Shell may not have a menu for a disconnected folder. Its shortcut can still be moved or removed.
             let menu = CreatePopupMenu();
-            AppendMenuW(menu, MF_STRING, MENU_PIN as usize, w(pins::Action::Unpin.label()).as_ptr());
+            for &(id, label) in &extra {
+                AppendMenuW(menu, MF_STRING, id as usize, w(label).as_ptr());
+            }
             let picked = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, at.x, at.y, 0, h, ptr::null());
             DestroyMenu(menu);
-            if picked == MENU_PIN as i32 { edit_pin(h, &path, pins::Action::Unpin); }
+            match picked as u32 {
+                MENU_PIN_UP => edit_move_pin(h, &path, true),
+                MENU_PIN_DOWN => edit_move_pin(h, &path, false),
+                MENU_PIN => edit_pin(h, &path, pins::Action::Unpin),
+                _ => {}
+            }
         },
         _ => {}
     }

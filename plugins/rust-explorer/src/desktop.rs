@@ -189,6 +189,11 @@ pub(super) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
     }
     menu::sep(m);
     if !desk() {
+        // pin the folder being shown (the list's own items have the same item): right-click the empty area here
+        if let Some(act) = ui::pin_action(&cur_dir()) {
+            menu::item(m, 50, "\u{E840}", act.label(), false);
+            menu::sep(m);
+        }
         let sort = CreatePopupMenu();
         let (col, asc) = (SORT_COL.load(Relaxed), SORT_ASC.load(Relaxed));
         // columns of sort_rows: 0 name, 1 modified, 2 type, 3 size
@@ -249,6 +254,7 @@ pub(super) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
         7 => return set_icons_hidden(!icons_hidden()), // the list is still filled: no reload (#267)
         44 => return flip_marker(&desktop_menu_theme()),
         16 => { SHOW_HIDDEN.fetch_xor(true, Relaxed); } // the reload below lists them
+        50 => if let Some(act) = ui::pin_action(&dir) { super::menus::edit_pin(h, &dir, act); }, // stays in the folder: the pane updates itself
         17 => open_cmd(&dir),
         33 | 34 => return open_admin(h, &dir, id == 34),
         35 => return winrust_common::settings::open("ms-settings:display"),

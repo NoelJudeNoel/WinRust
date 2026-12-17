@@ -164,10 +164,27 @@ fn update(folders: &[KnownFolder], change: impl FnOnce(&mut Vec<PathBuf>) -> boo
         writeln!(out, "{HEADER}")?;
         for path in paths { writeln!(out, "{}", path.display())?; }
         drop(out);
-        fs::rename(&temp, &file) // readers see either the complete old list or the complete new one
+        fs::rename(&temp, file) // readers see either the complete old list or the complete new one
     })();
     if result.is_err() { let _ = fs::remove_file(temp); }
     result
+}
+
+/// Swaps the pin at `i` with its neighbour above (`up`) or below; false at either end.
+fn swap(paths: &mut [PathBuf], i: usize, up: bool) -> bool {
+    let j = if up { i.checked_sub(1) } else { Some(i + 1) };
+    let Some(j) = j.filter(|&j| j < paths.len()) else { return false };
+    paths.swap(i, j);
+    true
+}
+
+/// Moves a pinned folder one place in the Quick access order. A default list with no file yet becomes explicit in the new order.
+pub fn move_item(path: &Path, up: bool, folders: &[KnownFolder]) -> io::Result<()> {
+    let target = normalize(path).ok_or(io::ErrorKind::InvalidInput)?;
+    update(folders, |paths| match paths.iter().position(|p| same_path(p, &target)) {
+        Some(i) => swap(paths, i, up),
+        None => false, // another window has already unpinned it
+    })
 }
 
 pub fn changed_msg() -> u32 {
@@ -215,5 +232,16 @@ mod tests {
         let mut v = list();
         assert!(!reorder(&mut v, 9, 0)); // gone meanwhile
         assert!(reorder(&mut v, 0, 99) && v.last() == Some(&PathBuf::from("a"))); // past the end: last
+    }
+
+    #[test]
+    fn moving_a_pin_swaps_with_its_neighbour_and_stops_at_the_ends() {
+        let mut p = vec![PathBuf::from(r"C:\a"), PathBuf::from(r"C:\b"), PathBuf::from(r"C:\c")];
+        assert!(!swap(&mut p, 0, true));
+        assert!(swap(&mut p, 2, true));
+        assert_eq!(p, [PathBuf::from(r"C:\a"), PathBuf::from(r"C:\c"), PathBuf::from(r"C:\b")]);
+        assert!(!swap(&mut p, 2, false));
+        assert!(swap(&mut p, 0, false));
+        assert_eq!(p, [PathBuf::from(r"C:\c"), PathBuf::from(r"C:\a"), PathBuf::from(r"C:\b")]);
     }
 }
