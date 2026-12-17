@@ -25,3 +25,8 @@ jobs:
         with:
           name: WinRust
           path: target/release/plugin-launcher.exe
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: WinRust-payload
+          path: payload/
