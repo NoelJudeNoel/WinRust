@@ -111,9 +111,10 @@ thread_local! {
     pub(super) static EDGE: Cell<(bool, u64)> = const { Cell::new((false, 0)) }; // (the dock hides where it is now, after this many ms): for edge_watch
 }
 
-/// The pointer at the screen's edge brings a hidden dock back, and a pointer gone from it sends it away: looked at
-/// 50 times a second while either can happen. fs_update's own look, four times a second, made the dock answer up to a
-/// quarter of a second late. It only reads the pointer; what lies under the dock is fs_update's to find out.
+/// The pointer at the screen's edge brings a hidden bottom bar back, and a pointer gone from it sends it away:
+/// looked at 50 times a second while either can happen. fs_update's own look, four times a second, made the bar
+/// answer up to a quarter of a second late. It only reads the pointer; what lies under the bar is fs_update's
+/// to find out. fs_update arms it for the macOS dock and for a bar set to hide immediately (delay 1 ms).
 pub(super) unsafe fn edge_watch(hwnd: HWND) {
     let (hides, delay) = EDGE.get();
     if !hides || FULLSCREEN.load(Relaxed) {
