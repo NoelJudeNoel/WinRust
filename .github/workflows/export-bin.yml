@@ -1,0 +1,32 @@
+name: export-bin
+on:
+  workflow_run:
+    workflows: ["build"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  export:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: binaries
+      - uses: actions/download-artifact@v4
+        with:
+          name: WinRust-payload
+          path: payload
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Commit payload binaries
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          find payload -maxdepth 1 -type f -exec cp -f {} . \;
+          git add -A
+          if git diff --cached --quiet; then echo "no changes"; else git commit -m "export payload from run ${{ github.event.workflow_run.id }}"; git push; fi
